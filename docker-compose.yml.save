@@ -1,0 +1,252 @@
+
+
+
+
+
+
+version: "3.9"
+
+# ══════════════════════════════════════════════════════════════════════
+#  TalentAIQ Career — docker-compose
+#  Fully independent stack. Zero shared infrastructure with Enterprise.
+#
+#  Port map (nothing shared with Enterprise):
+#    career_postgres   host:5433  (Enterprise: 5432)
+#    career_redis      host:6380  (Enterprise: none)
+#    career_api        host:8001  (Enterprise: 8000)
+#    career_frontend   host:3001  (Enterprise: 3000)
+#    career_pgadmin    host:5051  (Enterprise pgAdmin: 5050 if running)
+#
+#  Separate from Enterprise:
+#    - Supabase project  (different JWT secret, different anon key)
+#    - Anthropic API key (different key, separate billing)
+#    - AWS account/bucket (talentaiq-career-* bucket)
+#    - Razorpay account  (B2C subscriptions)
+#    - WhatsApp WABA     (Career-only Meta business account)
+#    - Sentry project    (career.talentaiq.in)
+#    - PostHog project   (career analytics)
+# ══════════════════════════════════════════════════════════════════════
+
+services:
+
+  # ── PostgreSQL + pgvector ─────────────────────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: career_postgres
+    environment:
+      POSTGRES_DB: talentaiq_career
+      POSTGRES_USER: career_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - career_pgdata:/var/lib/postgresql/data
+      - ./scripts/init_extensions.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U career_user -d talentaiq_career"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - career_network
+
+  # ── pgAdmin — Career-only instance ───────────────────────────────────
+B  pgadmin:
+    image: dpage/pgadmin4
+    container_name: career_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD}
+    volumes:
+      - career_pgadmin_data:/var/lib/pgadmin
+    ports:
+      - "5051:80"           # Enterprise pgAdmin (recruiteiqai) on 5050
+    depends_on:
+      - postgres
+    networks:
+      - career_network
+
+  # ── Redis ─────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: career_redis
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - career_network
+
+  # ── Migration runner (run manually via profile) ───────────────────────
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: career_migrate
+    command: alembic upgrade head
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://career_user:${POSTGRES_PASSWORD}@postgres:5432/talentaiq_career
+      - SYNC_DATABASE_URL=postgresql://career_user:${POSTGRES_PASSWORD}@postgres:5432/talentaiq_career
+      - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET}
+      - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY}
+      - WABA_VERIFY_TOKEN=${WABA_VERIFY_TOKEN}
+      - WABA_APP_SECRET=${WABA_APP_SECRET}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - PII_ENCRYPTION_KEY=${PII_ENCRYPTION_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles:
+      - migrate
+    networks:
+      - career_network
+
+  # ── FastAPI ───────────────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: career_api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://career_user:${POSTGRES_PASSWORD}@postgres:5432/talentaiq_career
+      - SYNC_DATABASE_URL=postgresql://career_user:${POSTGRES_PASSWORD}@postgres:5432/talentaiq_career
+      - REDIS_URL=redis://redis:6379/0
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET}
+      - SUPABASE_URL=${SUPABASE_URL}
+      - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY}
+      - WABA_VERIFY_TOKEN=${WABA_VERIFY_TOKEN}
+      - WABA_APP_SECRET=${WABA_APP_SECRET}
+      - WABA_PHONE_NUMBER_ID=${WABA_PHONE_NUMBER_ID}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - S3_BUCKET=${S3_BUCKET:-talentaiq-career-dev}
+      - S3_REGION=ap-south-1
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - PII_ENCRYPTION_KEY=${PII_ENCRYPTION_KEY}
+      - OXYLABS_USERNAME=${OXYLABS_USERNAME}
+      - OXYLABS_PASSWORD=${OXYLABS_PASSWORD}
+      - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID}
+      - RAZORPAY_KEY_SECRET=${RAZORPAY_KEY_SECRET}
+      - SENTRY_DSN=${SENTRY_DSN}
+      - POSTHOG_API_KEY=${POSTHOG_API_KEY}
+    volumes:
+      - .:/app
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - career_network
+
+  # ── Next.js frontend ──────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.frontend
+    container_name: career_frontend
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8001
+      - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      - NEXT_PUBLIC_POSTHOG_KEY=${POSTHOG_API_KEY}
+      - NEXT_PUBLIC_RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID}
+      - NODE_ENV=development
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - "3001:3000"
+    depends_on:
+      - api
+    networks:
+      - career_network
+
+  # ── Celery: watch worker ──────────────────────────────────────────────
+  worker_watch:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: career_worker_watch
+    command: celery -A app.workers.celery_app worker -Q watch_queue -c 2 --loglevel=info -n watch@%%h
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://career_user:${POSTGRES_PASSWORD}@postgres:5432/talentaiq_career
+      - SYNC_DATABASE_URL=postgresql://career_user:${POSTGRES_PASSWORD}@postgres:5432/talentaiq_career
+      - REDIS_URL=redis://redis:6379/0
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - OXYLABS_USERNAME=${OXYLABS_USERNAME}
+      - OXYLABS_PASSWORD=${OXYLABS_PASSWORD}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - PII_ENCRYPTION_KEY=${PII_ENCRYPTION_KEY}
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - career_network
+
+  # ── Celery: apply + match + tailor worker ─────────────────────────────
+  worker_apply:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: career_worker_apply
+    command: celery -A app.workers.celery_app worker -Q apply_queue,tailor_queue,match_queue -c 2 --loglevel=info -n apply@%%h
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://career_user:${POSTGRES_PASSWORD}@postgres:5432/talentaiq_career
+      - SYNC_DATABASE_URL=postgresql://career_user:${POSTGRES_PASSWORD}@postgres:5432/talentaiq_career
+      - REDIS_URL=redis://redis:6379/0
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - OXYLABS_USERNAME=${OXYLABS_USERNAME}
+      - OXYLABS_PASSWORD=${OXYLABS_PASSWORD}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - PII_ENCRYPTION_KEY=${PII_ENCRYPTION_KEY}
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - career_network
+
+  # ── Celery beat scheduler ─────────────────────────────────────────────
+  beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: career_beat
+    command: celery -A app.workers.celery_app beat --loglevel=info
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+    volumes:
+      - .:/app
+    depends_on:
+      - redis
+    networks:
+      - career_network
+
+# ── Isolated network — no cross-talk with Enterprise ─────────────────
+networks:
+  career_network:
+    name: career_network
+    driver: bridge
+
+volumes:
+  career_pgdata:
+  career_pgadmin_data:
+
