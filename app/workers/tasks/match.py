@@ -16,51 +16,13 @@ logger = get_task_logger(__name__)
 
 def _embed_text(text: str) -> list[float]:
     """
-    Generate 1536-dim embedding via Anthropic API.
-    Uses claude-haiku for cost efficiency on high-volume embedding.
-
-    Note: Anthropic does not yet have a dedicated embeddings endpoint.
-    We use a lightweight Haiku call to extract a semantic vector
-    by prompting for a structured representation.
-
-    TODO: swap to a dedicated embeddings model when Anthropic releases one,
-    or use sentence-transformers/all-MiniLM-L6-v2 locally for zero API cost.
-    For now: uses OpenAI-compatible embedding pattern as placeholder.
+    Generate 384-dim embedding using the same local sentence-transformers
+    model (all-MiniLM-L6-v2) used for resume embeddings, so job and
+    candidate vectors live in the same semantic space and are directly
+    comparable via cosine similarity.
     """
-    import anthropic
-    import json
-
-    client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-
-    # Truncate to avoid token limits — first 2000 chars captures the key JD content
-    truncated = text[:2000] if len(text) > 2000 else text
-
-    response = client.messages.create(
-        model=settings.haiku_model,
-        max_tokens=100,
-        system=(
-            "You are a semantic embedding assistant. "
-            "Extract the 10 most important skills, roles, and domain keywords "
-            "from the text. Return ONLY a JSON array of strings, no other text."
-        ),
-        messages=[{"role": "user", "content": truncated}],
-    )
-
-    keywords = json.loads(response.content[0].text)
-
-    # Convert keywords to a fixed-size pseudo-vector via hashing
-    # This is a placeholder — replace with real embedding model
-    import hashlib
-    import struct
-    vector = []
-    for i in range(1536):
-        seed = f"{i}:{':'.join(keywords)}"
-        h = hashlib.md5(seed.encode()).digest()
-        val = struct.unpack("f", h[:4])[0]
-        # Normalise to [-1, 1]
-        vector.append(max(-1.0, min(1.0, val / 1e38)))
-
-    return vector
+    from app.services.resume_service import generate_embedding
+    return generate_embedding(text)
 
 
 def _extract_jd_keywords(jd_text: str) -> list[str]:

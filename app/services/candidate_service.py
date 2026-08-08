@@ -105,3 +105,42 @@ async def create_candidate(
     await db.commit()
 
     return await get_candidate_by_id(db, candidate_id)
+
+
+async def create_default_preferences(
+    db: AsyncSession,
+    candidate_id: uuid_lib.UUID,
+    city: str | None = None,
+) -> None:
+    """
+    Creates a sensible default CandidatePreferences row so new candidates
+    start receiving matches immediately, without requiring a separate
+    preferences-setup step. Candidate can refine these later in Settings.
+    """
+    from sqlalchemy import text
+
+    await db.execute(
+        text("""
+            INSERT INTO candidate_preferences (
+                id, candidate_id, preferred_cities, open_to_relocation,
+                work_modes, auto_apply_enabled,
+                min_match_score_to_alert, min_match_score_to_auto_apply,
+                max_applications_per_day, apply_mode,
+                created_at, updated_at
+            ) VALUES (
+                :id, :candidate_id,
+                CASE WHEN :city IS NULL THEN NULL ELSE ARRAY[:city] END,
+                true,
+                ARRAY['hybrid', 'remote', 'onsite'], false,
+                0.50, 0.85,
+                20, 'approve_first',
+                now(), now()
+            )
+        """),
+        {
+            "id": uuid_lib.uuid4(),
+            "candidate_id": candidate_id,
+            "city": city,
+        },
+    )
+    await db.commit()

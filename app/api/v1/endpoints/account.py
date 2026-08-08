@@ -215,7 +215,7 @@ async def register_candidate(
     our DB, and records initial DPDP consent. Called once, right after
     signup/first login, before any candidate row exists.
     """
-    from app.services.candidate_service import get_candidate_by_supabase_uid, create_candidate
+    from app.services.candidate_service import get_candidate_by_supabase_uid, create_candidate, create_default_preferences
     from app.core.config import settings
 
     existing = await get_candidate_by_supabase_uid(db, user.supabase_uid)
@@ -232,6 +232,8 @@ async def register_candidate(
         city=city,
         pii_encryption_key=settings.pii_encryption_key,
     )
+
+    await create_default_preferences(db, candidate.id, city=city)
 
     if consent_purposes:
         for purpose in consent_purposes:
