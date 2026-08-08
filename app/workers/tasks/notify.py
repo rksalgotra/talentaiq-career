@@ -5,11 +5,12 @@ Two message types:
   2. Apply receipt — confirmation after successful submission
 """
 import httpx
-from celery.utils.log import get_task_logger
+import structlog
 from app.workers.celery_app import celery_app
+from app.workers.db import get_sync_db
 from app.core.config import settings
 
-logger = get_task_logger(__name__)
+logger = structlog.get_logger()
 
 WABA_API_URL = (
     f"https://graph.facebook.com/{settings.waba_api_version}"

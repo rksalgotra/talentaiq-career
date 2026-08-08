@@ -6,12 +6,12 @@ Match worker — triggered by watch task for each new job posting.
 4. Creates match_score records for qualifying candidates
 5. Triggers WhatsApp alert for high-score matches
 """
-from celery.utils.log import get_task_logger
+import structlog
 from app.workers.celery_app import celery_app
 from app.workers.db import get_sync_db
 from app.core.config import settings
 
-logger = get_task_logger(__name__)
+logger = structlog.get_logger()
 
 
 def _embed_text(text: str) -> list[float]:
@@ -45,9 +45,17 @@ def _extract_jd_keywords(jd_text: str) -> list[str]:
         messages=[{"role": "user", "content": jd_text[:3000]}],
     )
 
+    raw = response.content[0].text.strip()
+    if raw.startswith("```"):
+        raw = raw.strip("`")
+        if raw.startswith("json"):
+            raw = raw[4:]
+        raw = raw.strip()
+
     try:
-        return json.loads(response.content[0].text)
-    except Exception:
+        return json.loads(raw)
+    except Exception as e:
+        logger.warning("jd_keyword_extraction_failed", error=str(e), raw_response=raw[:200])
         return []
 
 

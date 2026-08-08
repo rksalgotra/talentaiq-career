@@ -2,11 +2,11 @@
 Maintenance worker — scheduled via Celery beat.
 Handles DPDP data retention, monthly usage resets, and stale job cleanup.
 """
-from celery.utils.log import get_task_logger
+import structlog
 from app.workers.celery_app import celery_app
 from app.workers.db import get_sync_db
 
-logger = get_task_logger(__name__)
+logger = structlog.get_logger()
 
 
 @celery_app.task(
