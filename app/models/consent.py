@@ -29,7 +29,10 @@ class ConsentRecord(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     candidate_id = Column(UUID(as_uuid=True), ForeignKey("candidates.id", ondelete="CASCADE"), nullable=False)
 
-    purpose = Column(Enum(ConsentPurpose), nullable=False)
+    purpose = Column(
+        Enum(ConsentPurpose, name="consent_purpose", values_callable=lambda obj: [e.value for e in obj]),
+        nullable=False,
+    )
     is_active = Column(Boolean, nullable=False)                 # True = consented, False = revoked
 
     # Audit fields — required by DPDP

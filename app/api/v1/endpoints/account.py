@@ -254,3 +254,28 @@ async def register_candidate(
         "plan": candidate.plan,
         "is_paused": candidate.is_paused,
     }
+
+
+@router.get("/me")
+async def get_me(
+    candidate: AuthenticatedCandidate = Depends(get_current_candidate),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Lightweight candidate existence check — used by the frontend right
+    after login to decide dashboard vs onboarding, independent of
+    resume/profile completion status.
+    """
+    from app.models.candidate import Candidate
+
+    result = await db.execute(select(Candidate).where(Candidate.id == candidate.candidate_id))
+    c = result.scalar_one_or_none()
+
+    return {
+        "candidate_id": str(c.id),
+        "first_name": c.first_name,
+        "last_name": c.last_name,
+        "email": candidate.email,
+        "plan": c.plan,
+        "is_paused": c.is_paused,
+    }

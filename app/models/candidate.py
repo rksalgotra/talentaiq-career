@@ -94,7 +94,7 @@ class CandidateProfile(Base):
     certifications = Column(ARRAY(String), nullable=True)
 
     # pgvector embedding — 1536 dims (text-embedding-3-small or equivalent)
-    resume_vector = Column(Vector(1536), nullable=True)
+    resume_vector = Column(Vector(384), nullable=True)
 
     # India-specific flags
     has_premier_institute = Column(Boolean, default=False)      # IIT/NIT/IIM/BITS

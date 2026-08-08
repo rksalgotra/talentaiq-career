@@ -63,7 +63,7 @@ class JobPosting(Base):
     # [{"question": "Why do you want...", "max_words": 100}]
 
     # Vector
-    jd_vector = Column(Vector(1536), nullable=True)
+    jd_vector = Column(Vector(384), nullable=True)
 
     # Lifecycle
     is_active = Column(Boolean, default=True)

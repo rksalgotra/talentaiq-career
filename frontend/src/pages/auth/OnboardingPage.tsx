@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CheckCircle, Zap } from 'lucide-react'
+import { CheckCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Spinner } from '../../components/shared/UI'
 import { supabase } from '../../lib/supabase'
@@ -99,14 +99,14 @@ export const OnboardingPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-indigo-950 to-gray-900 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-brand-600 mb-4">
-            <Zap size={24} className="text-white" />
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand-600 mb-4">
+            <span className="text-white text-2xl font-bold">T</span>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">Create your account</h1>
-          <p className="text-sm text-gray-500 mt-1">Set up your AI career agent in 3 steps</p>
+          <h1 className="text-2xl font-bold text-white">Create your account</h1>
+          <p className="text-sm text-gray-400 mt-1">Set up your AI career agent in 3 steps</p>
         </div>
 
         <div className="flex items-center justify-center gap-2 mb-6">

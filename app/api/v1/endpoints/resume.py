@@ -39,9 +39,33 @@ async def upload_resume(
     if len(content) > 5 * 1024 * 1024:  # 5MB
         raise HTTPException(status_code=400, detail="File size must be under 5MB.")
 
-    # TODO: wire to ResumeParserService
+    from app.services.resume_service import process_resume
+    from app.core.config import settings
+
     logger.info("resume_upload_received", candidate_id=str(candidate.candidate_id), filename=file.filename)
-    return JSONResponse({"status": "queued", "message": "Resume received. Parsing in progress."})
+
+    try:
+        fields = await process_resume(
+            db,
+            candidate_id=candidate.candidate_id,
+            filename=file.filename,
+            content=content,
+            content_type=file.content_type,
+            pii_encryption_key=settings.pii_encryption_key,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except Exception as e:
+        logger.error("resume_processing_failed", candidate_id=str(candidate.candidate_id), error=str(e))
+        raise HTTPException(status_code=500, detail="Failed to process resume. Please try again.")
+
+    return JSONResponse({
+        "status": "parsed",
+        "message": "Resume processed successfully.",
+        "current_title": fields.get("current_title"),
+        "current_company": fields.get("current_company"),
+        "skills": fields.get("skills", []),
+    })
 
 
 @router.get("/profile")

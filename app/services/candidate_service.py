@@ -56,3 +56,52 @@ async def get_candidate_with_profile(
     )
     profile = profile_result.scalar_one_or_none()
     return candidate, profile
+
+
+async def create_candidate(
+    db: AsyncSession,
+    supabase_uid: str,
+    email: str,
+    first_name: str,
+    last_name: str,
+    phone: str | None,
+    city: str | None,
+    pii_encryption_key: str,
+) -> Candidate:
+    """
+    Creates a new candidate row. Email/phone are encrypted at the
+    database layer via pgcrypto's pgp_sym_encrypt before storage.
+    """
+    from sqlalchemy import text
+    import uuid as uuid_lib
+
+    candidate_id = uuid_lib.uuid4()
+
+    await db.execute(
+        text("""
+            INSERT INTO candidates (
+                id, supabase_uid, email_encrypted, phone_encrypted,
+                first_name, last_name, city, is_active, is_paused, plan,
+                created_at, updated_at
+            ) VALUES (
+                :id, :supabase_uid,
+                pgp_sym_encrypt(:email, :pii_key),
+                CASE WHEN CAST(:phone AS TEXT) IS NULL THEN NULL ELSE pgp_sym_encrypt(CAST(:phone AS TEXT), :pii_key) END,
+                :first_name, :last_name, :city, true, false, 'free',
+                now(), now()
+            )
+        """),
+        {
+            "id": candidate_id,
+            "supabase_uid": supabase_uid,
+            "email": email,
+            "phone": phone,
+            "pii_key": pii_encryption_key,
+            "first_name": first_name,
+            "last_name": last_name,
+            "city": city,
+        },
+    )
+    await db.commit()
+
+    return await get_candidate_by_id(db, candidate_id)

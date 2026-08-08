@@ -1,11 +1,10 @@
 import React, { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { Zap } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../../store/auth'
 import { Spinner } from '../../components/shared/UI'
 import { supabase } from '../../lib/supabase'
-import { careerApi } from '../../lib/api'
+import { api } from '../../lib/api'
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate()
@@ -28,13 +27,13 @@ export const LoginPage: React.FC = () => {
 
       const token = data.session.access_token
 
-      // Fetch the candidate profile from our own backend using the real token
-      let candidate
       try {
-        const res = await careerApi.getProfile()
-        candidate = res.data
+        const res = await api.get('/account/me', {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        setAuth(res.data, token)
+        navigate('/dashboard')
       } catch {
-        // Candidate record doesn't exist yet in our DB — send to onboarding
         setAuth(
           {
             id: '',
@@ -49,11 +48,7 @@ export const LoginPage: React.FC = () => {
         )
         toast('Please complete your profile to continue.')
         navigate('/onboarding')
-        return
       }
-
-      setAuth(candidate, token)
-      navigate('/dashboard')
     } catch (err) {
       toast.error('Login failed. Please try again.')
     } finally {
@@ -62,16 +57,18 @@ export const LoginPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-indigo-950 to-gray-900 flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-brand-600 mb-4">
-            <Zap size={24} className="text-white" />
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand-600 mb-4">
+            <span className="text-white text-2xl font-bold">T</span>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">TalentAIQ Career</h1>
-          <p className="text-sm text-gray-500 mt-1">Your AI job application agent</p>
+          <h1 className="text-2xl font-bold text-white">TalentAIQ Career</h1>
+          <p className="text-sm text-gray-400 mt-1">Your AI job application agent</p>
         </div>
+
         <div className="card p-6">
+          <h2 className="text-base font-semibold text-gray-900 mb-5">Sign in to your account</h2>
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="label">Email address</label>
@@ -101,7 +98,7 @@ export const LoginPage: React.FC = () => {
               className="btn-primary w-full flex items-center justify-center gap-2"
             >
               {loading && <Spinner size={14} className="text-white" />}
-              Sign in
+              Sign In
             </button>
           </form>
           <p className="text-center text-sm text-gray-500 mt-4">
@@ -111,10 +108,14 @@ export const LoginPage: React.FC = () => {
             </Link>
           </p>
         </div>
-        <p className="text-center text-xs text-gray-400 mt-6">
+
+        <p className="text-center text-xs text-gray-500 mt-6">
           By signing in you agree to our{' '}
           <a href="https://career.talentaiq.in/privacy" className="underline">Privacy Policy</a>
           {' '}(DPDP 2023 compliant)
+        </p>
+        <p className="text-center text-xs text-gray-600 mt-2">
+          Powered by Claude AI · TalentAIQ Career v1.0
         </p>
       </div>
     </div>

@@ -46,3 +46,10 @@ sentry-sdk[fastapi]==2.14.0
 python-dotenv==1.0.1
 tenacity==9.0.0
 structlog==24.4.0
+
+# Resume parsing (replaces tika/spacy — pure Python, ARM64-safe)
+pypdf==5.0.1
+python-docx==1.1.2
+
+# Local embeddings (no external API — free, runs in-container)
+sentence-transformers==3.2.1
