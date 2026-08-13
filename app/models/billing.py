@@ -27,7 +27,10 @@ class Subscription(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     candidate_id = Column(UUID(as_uuid=True), ForeignKey("candidates.id", ondelete="CASCADE"), nullable=False, unique=True)
 
-    plan = Column(Enum(SubscriptionPlan), default=SubscriptionPlan.FREE, nullable=False)
+    plan = Column(
+        Enum(SubscriptionPlan, name="subscription_plan", values_callable=lambda x: [e.value for e in x]),
+        default=SubscriptionPlan.FREE, nullable=False,
+    )
     is_active = Column(Boolean, default=True)
 
     # Razorpay

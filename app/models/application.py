@@ -35,7 +35,10 @@ class Application(Base):
     candidate_id = Column(UUID(as_uuid=True), ForeignKey("candidates.id", ondelete="CASCADE"), nullable=False)
     job_id = Column(UUID(as_uuid=True), ForeignKey("job_postings.id"), nullable=False)
 
-    status = Column(Enum(ApplicationStatus), default=ApplicationStatus.QUEUED, nullable=False)
+    status = Column(
+        Enum(ApplicationStatus, name="application_status", values_callable=lambda x: [e.value for e in x]),
+        default=ApplicationStatus.QUEUED, nullable=False,
+    )
     match_score = Column(Float, nullable=True)                  # score at time of apply
 
     # Tailored assets

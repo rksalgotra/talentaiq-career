@@ -33,7 +33,10 @@ class ReferralRequest(Base):
     drafted_message = Column(Text, nullable=True)
     channel = Column(String(50), nullable=True)                 # linkedin_dm | whatsapp
 
-    status = Column(Enum(ReferralStatus), default=ReferralStatus.DRAFTED, nullable=False)
+    status = Column(
+        Enum(ReferralStatus, name="referral_status", values_callable=lambda x: [e.value for e in x]),
+        default=ReferralStatus.DRAFTED, nullable=False,
+    )
     sent_at = Column(DateTime(timezone=True), nullable=True)
     reminder_sent_at = Column(DateTime(timezone=True), nullable=True)
 

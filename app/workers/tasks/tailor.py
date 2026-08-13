@@ -103,6 +103,7 @@ def _call_claude_tailor(
     )
 
     raw = response.content[0].text.strip()
+    logger.info("tailor_raw_response", length=len(raw), preview=raw[:300])
     # Strip markdown fences if present
     if raw.startswith("```"):
         raw = raw.split("```")[1]
@@ -225,10 +226,16 @@ def tailor_and_apply(self, candidate_id: str, job_id: str):
             if not job:
                 raise ValueError(f"Job not found: {job_id}")
 
-            # Decrypt resume text (pgcrypto — decrypt at application layer)
-            # TODO: implement pgcrypto decryption
-            # resume_text = decrypt_pii(profile.resume_text_encrypted)
-            resume_text = profile.resume_text_encrypted or ""  # plaintext in dev
+            # Decrypt resume text via pgcrypto's pgp_sym_decrypt
+            from sqlalchemy import text as sa_text
+            decrypt_result = db.execute(
+                sa_text(
+                    "SELECT pgp_sym_decrypt(resume_text_encrypted::bytea, :pii_key) AS decrypted "
+                    "FROM candidate_profiles WHERE candidate_id = :candidate_id"
+                ),
+                {"pii_key": settings.pii_encryption_key, "candidate_id": UUID(candidate_id)},
+            ).fetchone()
+            resume_text = decrypt_result.decrypted if decrypt_result else ""
 
             candidate_name = f"{candidate.first_name} {candidate.last_name}"
 
