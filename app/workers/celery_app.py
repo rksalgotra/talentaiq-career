@@ -53,19 +53,21 @@ celery_app.conf.update(
     # ── Beat schedule — periodic tasks ───────────────────────────────
     beat_schedule={
         # Watch: poll Naukri every 5 minutes
-        "watch-naukri": {
-            "task": "app.workers.tasks.watch.watch_portal",
-            "schedule": 300,            # 5 minutes
-            "args": ["naukri"],
-            "options": {"queue": "watch_queue", "priority": 3},
-        },
-        # Watch: poll LinkedIn every 5 minutes
-        "watch-linkedin": {
-            "task": "app.workers.tasks.watch.watch_portal",
-            "schedule": 300,
-            "args": ["linkedin"],
-            "options": {"queue": "watch_queue", "priority": 3},
-        },
+        # PAUSED: watch-naukri and watch-linkedin disabled until Playwright
+        # is installed and Oxylabs proxy credentials are configured. Both
+        # were retrying every 2 minutes with ModuleNotFoundError otherwise.
+        # "watch-naukri": {
+        #     "task": "app.workers.tasks.watch.watch_portal",
+        #     "schedule": 300,
+        #     "args": ["naukri"],
+        #     "options": {"queue": "watch_queue", "priority": 3},
+        # },
+        # "watch-linkedin": {
+        #     "task": "app.workers.tasks.watch.watch_portal",
+        #     "schedule": 300,
+        #     "args": ["linkedin"],
+        #     "options": {"queue": "watch_queue", "priority": 3},
+        # },
         # Alert: send pending WhatsApp match alerts every 2 minutes
         "send-match-alerts": {
             "task": "app.workers.tasks.notify.send_pending_alerts",

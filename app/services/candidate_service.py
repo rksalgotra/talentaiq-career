@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
 from uuid import UUID
+import uuid as uuid_lib
 from datetime import datetime, timezone
 from app.models.candidate import Candidate, CandidateProfile, CandidatePreferences
 import structlog
