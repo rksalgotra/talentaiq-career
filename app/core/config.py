@@ -40,6 +40,8 @@ class Settings(BaseSettings):
 
     oxylabs_username: str = ""
     oxylabs_password: str = ""
+    webshare_username: str = ""
+    webshare_password: str = ""
 
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""

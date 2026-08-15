@@ -1,35 +1,36 @@
 """
-Proxy manager — Oxylabs India residential proxy rotation.
+Proxy manager — Webshare India residential proxy rotation.
 In development (ENVIRONMENT=development): no proxy, direct connection.
-In production: routes through Oxylabs India residential IP pool.
+In production: routes through Webshare's rotating residential pool,
+targeted to Indian cities via username-encoded geo parameters.
+
+Webshare username format: {username}-{country_code}-{geo_params}-{session_id}
+e.g. "myuser-in-city_mumbai-rotate" — see https://apidocs.webshare.io/proxy-connection
 """
 import random
 from app.core.config import settings
 
-
 INDIA_CITIES = [
-    "Mumbai", "Delhi", "Bengaluru", "Chennai",
-    "Hyderabad", "Pune", "Kolkata", "Ahmedabad",
+    "mumbai", "delhi", "bengaluru", "chennai",
+    "hyderabad", "pune", "kolkata", "ahmedabad",
 ]
 
 
 def get_proxy_config() -> dict | None:
     """
     Returns Playwright proxy config dict or None for dev.
-    Rotates city on each call for IP diversity.
+    Rotates city on each call for IP diversity within India.
     """
     if settings.environment == "development":
         return None
-
-    if not settings.oxylabs_username or not settings.oxylabs_password:
+    if not settings.webshare_username or not settings.webshare_password:
         return None
 
     city = random.choice(INDIA_CITIES)
-
     return {
-        "server": "https://pr.oxylabs.io:7777",
-        "username": f"customer-{settings.oxylabs_username}-cc-IN-city-{city}",
-        "password": settings.oxylabs_password,
+        "server": "http://p.webshare.io:80",
+        "username": f"{settings.webshare_username}-in-city_{city}-rotate",
+        "password": settings.webshare_password,
     }
 
 
