@@ -20,12 +20,13 @@ NAUKRI_SEARCH = (
     "&jobAge=1&applyAbility=1"
 )
 
-# Keywords tuned for BFSI + IT lateral hiring
+# Keywords tuned for BFSI + IT freshers / 0-3 years experience
 DEFAULT_KEYWORDS = [
-    "risk analyst", "compliance officer", "credit analyst",
-    "data analyst BFSI", "python developer banking",
-    "financial analyst", "treasury analyst", "audit manager",
-    "relationship manager", "product manager fintech",
+    "graduate trainee banking", "management trainee BFSI",
+    "associate software engineer", "junior data analyst",
+    "trainee relationship officer", "freshers IT support",
+    "graduate engineer trainee", "business analyst trainee",
+    "junior developer", "customer service associate banking",
 ]
 
 DEFAULT_LOCATIONS = ["Mumbai", "Bengaluru", "Delhi", "Hyderabad", "Pune", "Chennai"]
@@ -181,7 +182,7 @@ def watch_naukri(limit: int = 50) -> list[dict]:
 
                 search_url = (
                     f"{NAUKRI_BASE}/{keyword.replace(' ', '-')}-jobs"
-                    f"?jobAge=1&applyAbility=1"
+                    f"?jobAge=1&applyAbility=1&experience=0-3"
                 )
                 logger.info("naukri_search", keyword=keyword)
 
