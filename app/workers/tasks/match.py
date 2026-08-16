@@ -59,12 +59,24 @@ def _extract_jd_keywords(jd_text: str) -> list[str]:
         return []
 
 
-def _hard_filter_passes(candidate_prefs, job) -> tuple[bool, dict]:
+def _hard_filter_passes(candidate_prefs, job, candidate_profile=None) -> tuple[bool, dict]:
     """
     Apply hard filters before running expensive vector similarity.
     Returns (passes, breakdown) where breakdown explains each filter result.
     """
     breakdown = {}
+
+    # Title quality filter — catches low-quality postings (mass walk-in
+    # drives, BPO, bare generic titles) regardless of when the job was
+    # scraped, so fixes to naukri.py's title filter apply retroactively
+    # to jobs already stored, not just newly scraped ones.
+    if job.source == "naukri":
+        from app.workers.scrapers.naukri import _is_low_quality_title
+        if _is_low_quality_title(job.title or ""):
+            breakdown["title_quality"] = False
+            return False, breakdown
+    breakdown["title_quality"] = True
+
 
     # Location filter
     if candidate_prefs.preferred_cities and job.location_city:
@@ -76,6 +88,36 @@ def _hard_filter_passes(candidate_prefs, job) -> tuple[bool, dict]:
             breakdown["location"] = False
             return False, breakdown
     breakdown["location"] = True
+
+    # Experience filter — reject postings well above the candidate's level.
+    # Naukri's experience_min_years is often absent (freelance/consultancy
+    # postings), so this only fires when both values are actually known.
+    # A 1-year buffer avoids rejecting borderline "0-2 yrs" style postings.
+    if (
+        candidate_profile
+        and candidate_profile.total_experience_years is not None
+        and job.experience_min_years is not None
+    ):
+        if job.experience_min_years > candidate_profile.total_experience_years + 1:
+            breakdown["experience"] = False
+            return False, breakdown
+    breakdown["experience"] = True
+
+    # Salary-ceiling fallback — when experience_min_years is missing
+    # (common in scraped data), a job's salary band is still a strong
+    # signal of seniority. Reject postings whose salary floor implies
+    # a much more senior hire than this candidate's own profile.
+    if (
+        candidate_profile
+        and candidate_profile.total_experience_years is not None
+        and candidate_profile.total_experience_years <= 2
+        and job.salary_min_lpa is not None
+        and job.salary_min_lpa > 9
+    ):
+        breakdown["salary_seniority"] = False
+        return False, breakdown
+    breakdown["salary_seniority"] = True
+
 
     # Salary filter
     if candidate_prefs.min_salary_lpa and job.salary_max_lpa:
@@ -237,7 +279,7 @@ def embed_and_match(self, job_id: str):
                     continue
 
                 # Hard filters
-                passes, filter_breakdown = _hard_filter_passes(prefs, job)
+                passes, filter_breakdown = _hard_filter_passes(prefs, job, profile)
                 if not passes:
                     continue
 
