@@ -130,7 +130,7 @@ async def create_default_preferences(
                 created_at, updated_at
             ) VALUES (
                 :id, :candidate_id,
-                CASE WHEN :city IS NULL THEN NULL ELSE ARRAY[:city] END,
+                CASE WHEN CAST(:city AS TEXT) IS NULL THEN NULL ELSE ARRAY[CAST(:city AS TEXT)] END,
                 true,
                 ARRAY['hybrid', 'remote', 'onsite'], false,
                 0.50, 0.85,
