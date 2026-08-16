@@ -152,15 +152,23 @@ def _extract_jd_text(page: Page, apply_url: str) -> str:
 # drives, voice/BPO, and pure sales roles that show up under BFSI/fresher
 # search terms but aren't genuine professional-track jobs.
 TITLE_EXCLUDE_PATTERNS = [
-    "walk-in", "walk in", "voice process", "bpo", "telecaller",
+    "walk-in", "walk in", "walkin", "voice process", "bpo", "telecaller",
     "telesales", "tele sales", "sales executive", "field sales",
     "insurance agent", "calling", "outbound", "inbound",
 ]
 
+# Titles that are exact matches (case-insensitive, after stripping) to a
+# single generic word give no real signal about the actual role — reject
+# these separately from the substring-based exclude patterns above.
+GENERIC_EXACT_TITLES = {"executive", "trainee", "analyst", "associate"}
+
 
 def _is_low_quality_title(title: str) -> bool:
-    """Filter out mass recruitment-drive / BPO / pure-sales postings."""
-    title_lower = title.lower()
+    """Filter out mass recruitment-drive / BPO / pure-sales postings
+    and overly generic single-word titles that carry no real signal."""
+    title_lower = title.lower().strip()
+    if title_lower in GENERIC_EXACT_TITLES:
+        return True
     return any(pattern in title_lower for pattern in TITLE_EXCLUDE_PATTERNS)
 
 
