@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     oxylabs_password: str = ""
     webshare_username: str = ""
     webshare_password: str = ""
+    apify_api_token: str = ""
 
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""

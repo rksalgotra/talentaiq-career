@@ -146,75 +146,87 @@ def _extract_jd_text(page: Page, apply_url: str) -> str:
         return ""
 
 
-# ── Watch: detect new postings ────────────────────────────────────────────
+# ── Watch: detect new postings (via Apify actor) ──────────────────────────
+
+def _map_apify_job(raw: dict) -> dict:
+    """Map memo23/naukri-scraper's Apify output to our normalised job dict."""
+    company = raw.get("companyDetail", {}).get("name", "")
+    salary = raw.get("salaryDetail", {}) or {}
+    locations = raw.get("locations", []) or []
+    city = locations[0]["label"] if locations else ""
+    skills = [s.get("label", "") for s in raw.get("keySkills", {}).get("other", [])]
+
+    return {
+        "job_id": raw.get("jobId", ""),
+        "title": raw.get("title", ""),
+        "company": company,
+        "company_domain": None,
+        "city": city,
+        "state": None,
+        "work_mode": "onsite" if raw.get("wfhType") == "0" else "remote",
+        "salary_min": salary.get("minimumSalary") or None,
+        "salary_max": salary.get("maximumSalary") or None,
+        "salary_display": salary.get("label"),
+        "exp_min": raw.get("minimumExperience"),
+        "exp_max": raw.get("maximumExperience"),
+        "skills": skills,
+        "industries": [raw.get("industry")] if raw.get("industry") else [],
+        "jd_text": raw.get("description", ""),
+        "apply_url": raw.get("url") or raw.get("staticUrl", ""),
+        "apply_type": "quick_apply",
+        "questions": [],
+        "posted_at": raw.get("createdDate"),
+    }
+
 
 def watch_naukri(limit: int = 50) -> list[dict]:
     """
-    Full Playwright scrape of Naukri for new job postings.
-    Returns list of normalised job dicts ready for watch task.
+    Fetch new job postings from Naukri via the Apify naukri-scraper actor
+    (HTTP-based, hits Naukri's internal API — no browser, no Akamai wall).
+    Runs one search per keyword, respects `limit` across all keywords.
     Called every 5 minutes by watch_portal Celery task.
     """
-    from playwright.sync_api import sync_playwright
+    import httpx
+    from app.core.config import settings
+
+    if not settings.apify_api_token:
+        logger.warning("naukri_watch_no_apify_token")
+        return []
 
     all_jobs = []
+    per_keyword = max(5, limit // len(DEFAULT_KEYWORDS[:5]))
 
-    with sync_playwright() as pw:
-        proxy = get_proxy_config()
-        browser = pw.chromium.launch(
-            headless=True,
-            args=get_browser_args(),
-            proxy=proxy,
-        )
-        context = browser.new_context(**get_context_options())
-
-        # Stealth: override navigator.webdriver
-        context.add_init_script("""
-            Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
-            Object.defineProperty(navigator, 'plugins', {get: () => [1,2,3]});
-        """)
-
-        page = context.new_page()
-
+    for keyword in DEFAULT_KEYWORDS[:5]:
+        if len(all_jobs) >= limit:
+            break
         try:
-            for keyword in DEFAULT_KEYWORDS[:5]:    # 5 keyword searches per run
+            response = httpx.post(
+                "https://api.apify.com/v2/acts/memo23~naukri-scraper/run-sync-get-dataset-items",
+                params={"token": settings.apify_api_token},
+                json={
+                    "keyword": keyword,
+                    "location": random.choice(DEFAULT_LOCATIONS),
+                    "experienceMin": 0,
+                    "experienceMax": 3,
+                    "maxItems": per_keyword,
+                },
+                timeout=120,
+            )
+            if response.status_code not in (200, 201):
+                logger.warning("naukri_apify_error", keyword=keyword, status=response.status_code)
+                continue
+
+            raw_jobs = response.json()
+            for raw in raw_jobs:
                 if len(all_jobs) >= limit:
                     break
+                mapped = _map_apify_job(raw)
+                if mapped["job_id"] and mapped["title"] and mapped["company"]:
+                    all_jobs.append(mapped)
 
-                search_url = (
-                    f"{NAUKRI_BASE}/{keyword.replace(' ', '-')}-jobs"
-                    f"?jobAge=1&applyAbility=1&experience=0-3"
-                )
-                logger.info("naukri_search", keyword=keyword)
-
-                try:
-                    page.goto(search_url, wait_until="domcontentloaded", timeout=20000)
-                    _random_delay(1000, 2000)
-                    _dismiss_popups(page)
-                    _scroll_page(page)
-
-                    cards = _extract_job_cards(page)
-
-                    # Fetch JD text for first 3 cards per keyword
-                    # (throttle to avoid rate limiting)
-                    for card in cards[:3]:
-                        if len(all_jobs) >= limit:
-                            break
-                        jd_text = _extract_jd_text(page, card["apply_url"])
-                        card["jd_text"] = jd_text
-                        all_jobs.append(card)
-                        _random_delay(1500, 3000)
-
-                except PWTimeout:
-                    logger.warning("naukri_search_timeout", keyword=keyword)
-                    continue
-                except Exception as e:
-                    logger.error("naukri_search_error", keyword=keyword, error=str(e))
-                    continue
-
-                _random_delay(2000, 4000)   # delay between keyword searches
-
-        finally:
-            browser.close()
+        except Exception as e:
+            logger.error("naukri_apify_request_error", keyword=keyword, error=str(e))
+            continue
 
     logger.info("naukri_watch_complete", total=len(all_jobs))
     return all_jobs
