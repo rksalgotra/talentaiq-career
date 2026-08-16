@@ -195,7 +195,7 @@ def _map_apify_job(raw: dict) -> dict:
     }
 
 
-def watch_naukri(limit: int = 50) -> list[dict]:
+def watch_naukri(limit: int = 300) -> list[dict]:
     """
     Fetch new job postings from Naukri via the Apify naukri-scraper actor
     (HTTP-based, hits Naukri's internal API — no browser, no Akamai wall).
@@ -210,9 +210,9 @@ def watch_naukri(limit: int = 50) -> list[dict]:
         return []
 
     all_jobs = []
-    per_keyword = max(5, limit // len(DEFAULT_KEYWORDS[:5]))
+    per_keyword = max(10, limit // len(DEFAULT_KEYWORDS))
 
-    for keyword in DEFAULT_KEYWORDS[:5]:
+    for keyword in DEFAULT_KEYWORDS:
         if len(all_jobs) >= limit:
             break
         try:
