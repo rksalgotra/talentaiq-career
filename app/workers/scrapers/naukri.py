@@ -23,10 +23,10 @@ NAUKRI_SEARCH = (
 # Keywords tuned for BFSI + IT freshers / 0-3 years experience
 DEFAULT_KEYWORDS = [
     "graduate trainee banking", "management trainee BFSI",
-    "associate software engineer", "junior data analyst",
-    "trainee relationship officer", "freshers IT support",
-    "graduate engineer trainee", "business analyst trainee",
-    "junior developer", "customer service associate banking",
+    "associate software engineer fresher", "junior data analyst",
+    "credit analyst trainee", "graduate engineer trainee IT",
+    "financial analyst trainee", "business analyst trainee",
+    "junior developer fresher", "risk analyst graduate",
 ]
 
 DEFAULT_LOCATIONS = ["Mumbai", "Bengaluru", "Delhi", "Hyderabad", "Pune", "Chennai"]
@@ -148,6 +148,22 @@ def _extract_jd_text(page: Page, apply_url: str) -> str:
 
 # ── Watch: detect new postings (via Apify actor) ──────────────────────────
 
+# Titles matching these (case-insensitive) are excluded — mass walk-in
+# drives, voice/BPO, and pure sales roles that show up under BFSI/fresher
+# search terms but aren't genuine professional-track jobs.
+TITLE_EXCLUDE_PATTERNS = [
+    "walk-in", "walk in", "voice process", "bpo", "telecaller",
+    "telesales", "tele sales", "sales executive", "field sales",
+    "insurance agent", "calling", "outbound", "inbound",
+]
+
+
+def _is_low_quality_title(title: str) -> bool:
+    """Filter out mass recruitment-drive / BPO / pure-sales postings."""
+    title_lower = title.lower()
+    return any(pattern in title_lower for pattern in TITLE_EXCLUDE_PATTERNS)
+
+
 def _map_apify_job(raw: dict) -> dict:
     """Map memo23/naukri-scraper's Apify output to our normalised job dict."""
     company = raw.get("companyDetail", {}).get("name", "")
@@ -221,8 +237,11 @@ def watch_naukri(limit: int = 50) -> list[dict]:
                 if len(all_jobs) >= limit:
                     break
                 mapped = _map_apify_job(raw)
-                if mapped["job_id"] and mapped["title"] and mapped["company"]:
-                    all_jobs.append(mapped)
+                if not mapped["job_id"] or not mapped["title"] or not mapped["company"]:
+                    continue
+                if _is_low_quality_title(mapped["title"]):
+                    continue
+                all_jobs.append(mapped)
 
         except Exception as e:
             logger.error("naukri_apify_request_error", keyword=keyword, error=str(e))
